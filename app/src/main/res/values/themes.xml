@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Zhejiao" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#0B1220</item>
+        <item name="android:navigationBarColor">#0B1220</item>
+        <item name="android:windowBackground">#F4F5F4</item>
+    </style>
+</resources>
