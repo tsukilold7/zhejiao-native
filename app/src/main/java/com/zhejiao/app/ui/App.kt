@@ -429,11 +429,7 @@ private fun SyncDialog(vm: MainViewModel, onDismiss: () -> Unit) {
 private fun StatsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val items by vm.items.collectAsState()
     val total = items.size
-    val context = LocalContext.current
-    var importMsg by remember { mutableStateOf("") }
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.importFrom(uri) { importMsg = it }
-    }
+    val themeMode by vm.themeMode.collectAsState()
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -480,27 +476,12 @@ private fun StatsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("数据备份", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                    Text("把记录导出成 JSON 文件，换设备或重装后导入即可恢复。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = {
-                                val json = ItemJson.encode(items, System.currentTimeMillis())
-                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_SUBJECT, "折角备份")
-                                    putExtra(Intent.EXTRA_TEXT, json)
-                                }
-                                context.startActivity(Intent.createChooser(intent, "导出折角备份"))
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("导出 JSON") }
-                        OutlinedButton(
-                            onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("导入 JSON") }
+                    Text("外观", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("auto" to "自动", "light" to "浅色", "dark" to "深色").forEach { (m, label) ->
+                            FilterChip(selected = themeMode == m, onClick = { vm.setThemeMode(m) }, label = { Text(label) })
+                        }
                     }
-                    if (importMsg.isNotBlank()) Text(importMsg, fontSize = 13.sp, color = C0)
                 }
             }
         }

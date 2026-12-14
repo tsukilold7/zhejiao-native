@@ -1,7 +1,6 @@
 package com.zhejiao.app
 
 import android.app.Application
-import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.zhejiao.app.data.AppDatabase
@@ -9,8 +8,10 @@ import com.zhejiao.app.data.Item
 import com.zhejiao.app.data.ItemJson
 import com.zhejiao.app.sync.SyncConfig
 import com.zhejiao.app.sync.WebDavSync
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -46,19 +47,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         dao.delete(item); pushSilent()
     }
 
-    fun importFrom(uri: Uri, onResult: (String) -> Unit) = viewModelScope.launch {
-        try {
-            val json = getApplication<Application>().contentResolver.openInputStream(uri)?.use { ins ->
-                ins.readBytes().toString(Charsets.UTF_8)
-            } ?: throw Exception("无法读取文件")
-            val (remoteItems, _) = ItemJson.decode(json)
-            if (remoteItems.isEmpty()) throw Exception("文件里没有有效记录")
-            dao.clear(); dao.upsertAll(remoteItems)
-            pushSilent()
-            onResult("已导入 ${remoteItems.size} 条记录")
-        } catch (e: Exception) {
-            onResult(e.message ?: "导入失败")
-        }
+    private val _themeMode = MutableStateFlow(prefs.getString("themeMode", "auto") ?: "auto")
+    val themeMode: StateFlow<String> = _themeMode.asStateFlow()
+    fun setThemeMode(mode: String) {
+        _themeMode.value = mode
+        prefs.edit().putString("themeMode", mode).apply()
     }
 
     fun saveConfig(account: String, password: String, path: String) {
