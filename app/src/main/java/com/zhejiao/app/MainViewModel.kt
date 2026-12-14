@@ -21,6 +21,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val items: StateFlow<List<Item>> = dao.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    init {
+        // 启动时若已配置坚果云，静默拉取一次（合并其他设备的改动）
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(1200)
+            val cfg = loadConfig() ?: return@launch
+            try {
+                val remote = sync.pull(cfg) ?: return@launch
+                val (remoteItems, remoteTs) = ItemJson.decode(remote)
+                if (remoteTs > localTs() && remoteItems.isNotEmpty()) {
+                    dao.clear(); dao.upsertAll(remoteItems)
+                    prefs.edit().putLong("localTs", remoteTs).putLong("lastSync", System.currentTimeMillis()).apply()
+                }
+            } catch (_: Exception) { }
+        }
+    }
+
     fun addOrUpdate(item: Item) = viewModelScope.launch {
         dao.upsert(item); pushSilent()
     }
