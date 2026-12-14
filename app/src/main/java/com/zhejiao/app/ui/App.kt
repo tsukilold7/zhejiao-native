@@ -22,10 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -124,8 +122,8 @@ private fun HomeScreen(vm: MainViewModel, onAdd: () -> Unit, onOpen: (Item) -> U
             TopAppBar(
                 title = { Text("折角", fontWeight = FontWeight.Bold) },
                 actions = {
-                    IconButton(onClick = { showSync = true }) {
-                        Icon(Icons.Filled.CloudSync, contentDescription = "坚果云同步")
+                    TextButton(onClick = { showSync = true }) {
+                        Text("☁ 同步", fontWeight = FontWeight.Medium)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
