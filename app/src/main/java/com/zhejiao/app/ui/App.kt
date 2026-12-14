@@ -78,6 +78,7 @@ fun typeColor(type: String): Color = when (type) {
 
 private sealed class Screen {
     object Home : Screen()
+    object Stats : Screen()
     data class Edit(val item: Item?) : Screen()
     data class Detail(val item: Item) : Screen()
 }
@@ -90,7 +91,12 @@ fun App(vm: MainViewModel) {
         is Screen.Home -> HomeScreen(
             vm = vm,
             onAdd = { screen = Screen.Edit(null) },
-            onOpen = { screen = Screen.Detail(it) }
+            onOpen = { screen = Screen.Detail(it) },
+            onStats = { screen = Screen.Stats }
+        )
+        is Screen.Stats -> StatsScreen(
+            vm = vm,
+            onBack = { screen = Screen.Home }
         )
         is Screen.Edit -> EditScreen(
             vm = vm,
@@ -109,12 +115,16 @@ fun App(vm: MainViewModel) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeScreen(vm: MainViewModel, onAdd: () -> Unit, onOpen: (Item) -> Unit) {
+private fun HomeScreen(vm: MainViewModel, onAdd: () -> Unit, onOpen: (Item) -> Unit, onStats: () -> Unit) {
     val items by vm.items.collectAsState()
     var filter by remember { mutableStateOf("all") }
+    var query by remember { mutableStateOf("") }
     var showSync by remember { mutableStateOf(false) }
 
     val filtered = if (filter == "all") items else items.filter { it.type == filter }
+    val searched = if (query.isBlank()) filtered else filtered.filter {
+        it.title.contains(query, true) || it.creator.contains(query, true) || it.note.contains(query, true)
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -122,6 +132,7 @@ private fun HomeScreen(vm: MainViewModel, onAdd: () -> Unit, onOpen: (Item) -> U
             TopAppBar(
                 title = { Text("折角", fontWeight = FontWeight.Bold) },
                 actions = {
+                    TextButton(onClick = onStats) { Text("统计", fontWeight = FontWeight.Medium) }
                     TextButton(onClick = { showSync = true }) {
                         Text("☁ 同步", fontWeight = FontWeight.Medium)
                     }
@@ -139,8 +150,15 @@ private fun HomeScreen(vm: MainViewModel, onAdd: () -> Unit, onOpen: (Item) -> U
         }
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("搜索标题、作者、短评…", fontSize = 14.sp) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 4.dp)
+            )
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(selected = filter == "all", onClick = { filter = "all" }, label = { Text("全部") })
@@ -148,16 +166,16 @@ private fun HomeScreen(vm: MainViewModel, onAdd: () -> Unit, onOpen: (Item) -> U
                     FilterChip(selected = filter == k, onClick = { filter = k }, label = { Text(label) })
                 }
             }
-            if (filtered.isEmpty()) {
+            if (searched.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("还没有记录，点右下角 + 添加", color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
+                    Text(if (query.isNotBlank()) "没有匹配的记录" else "还没有记录，点右下角 + 添加", color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
                 }
             } else {
                 LazyColumn(
-                    Modifier.fillMaxSize().padding(12.dp),
+                    Modifier.fillMaxSize().padding(horizontal = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(filtered, key = { it.id }) { it ->
+                    items(searched, key = { it.id }) { it ->
                         ItemCard(it, onClick = { onOpen(it) })
                     }
                 }
@@ -398,4 +416,89 @@ private fun SyncDialog(vm: MainViewModel, onDismiss: () -> Unit) {
             }
         }
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StatsScreen(vm: MainViewModel, onBack: () -> Unit) {
+    val items by vm.items.collectAsState()
+    val total = items.size
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text("统计") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "返回") } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+            )
+        }
+    ) { pad ->
+        if (items.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) {
+                Text("还没有数据", color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
+            }
+        } else {
+            LazyColumn(
+                Modifier.fillMaxSize().padding(pad).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        StatCard("总记录", "$total", Modifier.weight(1f))
+                        StatCard("平均评分", avgRating(items), Modifier.weight(1f))
+                        StatCard("已完成", "${items.count { it.status == 2 }}", Modifier.weight(1f))
+                    }
+                }
+                item { Text("类型分布", fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+                TYPES.forEach { (k, label) ->
+                    val n = items.count { it.type == k }
+                    if (n > 0) item { StatBar(label, typeColor(k), n, total) }
+                }
+                item { Text("状态分布", fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+                STATUS.forEachIndexed { i, label ->
+                    val n = items.count { it.status == i }
+                    if (n > 0) item { StatBar(label, statusColor(i), n, total) }
+                }
+            }
+        }
+    }
+}
+
+private fun statusColor(status: Int): Color = when (status) {
+    1 -> C0
+    2 -> C1
+    3 -> C2
+    4 -> Color(0xFF9AA0A6)
+    else -> Color(0xFF9AA0A6)
+}
+
+@Composable
+private fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
+    Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Text(value, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+        }
+    }
+}
+
+@Composable
+private fun StatBar(label: String, color: Color, count: Int, total: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(label, fontSize = 13.sp, modifier = Modifier.width(48.dp))
+        Box(
+            Modifier.weight(1f).height(14.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(7.dp))
+        ) {
+            Box(
+                Modifier.fillMaxWidth((count.toFloat() / total).coerceIn(0f, 1f)).height(14.dp).background(color, RoundedCornerShape(7.dp))
+            )
+        }
+        Text("$count", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.width(32.dp))
+    }
+}
+
+private fun avgRating(items: List<Item>): String {
+    val rated = items.filter { it.rating > 0 }
+    return if (rated.isEmpty()) "—" else String.format(Locale.US, "%.1f", rated.map { it.rating }.average())
 }
