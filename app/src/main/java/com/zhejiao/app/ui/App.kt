@@ -614,7 +614,7 @@ private fun CalendarScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (Item)
                             Box(Modifier.weight(1f).height(52.dp))
                         } else {
                             val d = yearMonth.atDay(day)
-                            DayCell(d, dayItems[d]?.size ?: 0, selected == d) { selected = d }
+                            DayCell(d, dayItems[d]?.size ?: 0, selected == d, Modifier.weight(1f)) { selected = d }
                             day++
                         }
                     }
@@ -642,11 +642,10 @@ private fun CalendarScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (Item)
 }
 
 @Composable
-private fun DayCell(day: LocalDate, count: Int, selected: Boolean, onClick: () -> Unit) {
+private fun DayCell(day: LocalDate, count: Int, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val today = LocalDate.now()
     Column(
-        modifier = Modifier
-            .weight(1f)
+        modifier = modifier
             .height(52.dp)
             .clickable(onClick = onClick)
             .background(
