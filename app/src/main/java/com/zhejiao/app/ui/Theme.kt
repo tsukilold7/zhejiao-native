@@ -17,8 +17,20 @@ val C6 = Color(0xFF0D9488)
 val Gem = Color(0xFFFF6B3D)
 val Ink = Color(0xFF111827)
 
-private val DarkColors = darkColorScheme(
-    primary = C0,
+data class Skin(val id: String, val name: String, val color: Color)
+
+val SKINS = listOf(
+    Skin("blue", "海盐蓝", Color(0xFF0A84FF)),
+    Skin("green", "翡翠绿", Color(0xFF10B981)),
+    Skin("orange", "琥珀橘", Color(0xFFF97316)),
+    Skin("pink", "珊瑚粉", Color(0xFFEC4899)),
+    Skin("purple", "暮光紫", Color(0xFF8B5CF6))
+)
+
+fun skinColor(id: String): Color = SKINS.firstOrNull { it.id == id }?.color ?: C0
+
+private fun darkColors(primary: Color) = darkColorScheme(
+    primary = primary,
     secondary = Gem,
     background = Color(0xFF0B1220),
     surface = Color(0xFF161C2C),
@@ -27,8 +39,8 @@ private val DarkColors = darkColorScheme(
     onSurface = Color(0xFFF8FAFC)
 )
 
-private val LightColors = lightColorScheme(
-    primary = C0,
+private fun lightColors(primary: Color) = lightColorScheme(
+    primary = primary,
     secondary = Gem,
     background = Color(0xFFF4F5F4),
     surface = Color(0xFFFFFFFF),
@@ -38,9 +50,13 @@ private val LightColors = lightColorScheme(
 )
 
 @Composable
-fun ZhejiaoTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun ZhejiaoTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    primary: Color = C0,
+    content: @Composable () -> Unit
+) {
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
+        colorScheme = if (darkTheme) darkColors(primary) else lightColors(primary),
         content = content
     )
 }

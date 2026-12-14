@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,6 +64,10 @@ import com.zhejiao.app.MainViewModel
 import com.zhejiao.app.data.Item
 import com.zhejiao.app.data.ItemJson
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 
@@ -84,6 +90,7 @@ fun typeColor(type: String): Color = when (type) {
 
 private sealed class Screen {
     object Home : Screen()
+    object Calendar : Screen()
     object Stats : Screen()
     object Settings : Screen()
     data class Edit(val item: Item?) : Screen()
@@ -99,8 +106,14 @@ fun App(vm: MainViewModel) {
             vm = vm,
             onAdd = { screen = Screen.Edit(null) },
             onOpen = { screen = Screen.Detail(it) },
+            onCalendar = { screen = Screen.Calendar },
             onStats = { screen = Screen.Stats },
             onSettings = { screen = Screen.Settings }
+        )
+        is Screen.Calendar -> CalendarScreen(
+            vm = vm,
+            onBack = { screen = Screen.Home },
+            onOpen = { screen = Screen.Detail(it) }
         )
         is Screen.Stats -> StatsScreen(
             vm = vm,
@@ -127,7 +140,7 @@ fun App(vm: MainViewModel) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeScreen(vm: MainViewModel, onAdd: () -> Unit, onOpen: (Item) -> Unit, onStats: () -> Unit, onSettings: () -> Unit) {
+private fun HomeScreen(vm: MainViewModel, onAdd: () -> Unit, onOpen: (Item) -> Unit, onCalendar: () -> Unit, onStats: () -> Unit, onSettings: () -> Unit) {
     val items by vm.items.collectAsState()
     var filter by remember { mutableStateOf("all") }
     var query by remember { mutableStateOf("") }
@@ -143,6 +156,7 @@ private fun HomeScreen(vm: MainViewModel, onAdd: () -> Unit, onOpen: (Item) -> U
             TopAppBar(
                 title = { Text("折角", fontWeight = FontWeight.Bold) },
                 actions = {
+                    TextButton(onClick = onCalendar) { Text("月历", fontWeight = FontWeight.Medium) }
                     TextButton(onClick = onStats) { Text("统计", fontWeight = FontWeight.Medium) }
                     TextButton(onClick = onSettings) { Text("设置", fontWeight = FontWeight.Medium) }
                 },
@@ -475,6 +489,7 @@ private fun StatsScreen(vm: MainViewModel, onBack: () -> Unit) {
 @Composable
 private fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val themeMode by vm.themeMode.collectAsState()
+    val skin by vm.skin.collectAsState()
     var showSync by remember { mutableStateOf(false) }
     var account by remember { mutableStateOf(vm.loadConfig()?.account ?: "") }
 
@@ -495,6 +510,30 @@ private fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("auto" to "自动", "light" to "浅色", "dark" to "深色").forEach { (m, label) ->
                             FilterChip(selected = themeMode == m, onClick = { vm.setThemeMode(m) }, label = { Text(label) })
+                        }
+                    }
+                }
+            }
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("皮肤配色", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        SKINS.forEach { s ->
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
+                                    Modifier
+                                        .size(32.dp)
+                                        .background(s.color, CircleShape)
+                                        .border(
+                                            width = if (skin == s.id) 3.dp else 0.dp,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            shape = CircleShape
+                                        )
+                                        .clickable { vm.setSkin(s.id) }
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(s.name, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                            }
                         }
                     }
                 }
@@ -524,6 +563,118 @@ private fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             showSync = false
             account = vm.loadConfig()?.account ?: ""
         })
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CalendarScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (Item) -> Unit) {
+    val items by vm.items.collectAsState()
+    var yearMonth by remember { mutableStateOf(YearMonth.now()) }
+    var selected by remember { mutableStateOf<LocalDate?>(null) }
+
+    val dayItems = remember(items) {
+        val map = HashMap<LocalDate, MutableList<Item>>()
+        items.forEach { it -> map.getOrPut(it.localDate()) { mutableListOf() }.add(it) }
+        map
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text("月历") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "返回") } },
+                actions = {
+                    TextButton(onClick = { yearMonth = yearMonth.minusMonths(1) }) { Text("‹ 上月", fontWeight = FontWeight.Medium) }
+                    TextButton(onClick = { yearMonth = yearMonth.plusMonths(1) }) { Text("下月 ›", fontWeight = FontWeight.Medium) }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+            )
+        }
+    ) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad).padding(12.dp)) {
+            Text("${yearMonth.year} 年 ${yearMonth.monthValue} 月", fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(bottom = 8.dp))
+            Row(Modifier.fillMaxWidth()) {
+                listOf("一", "二", "三", "四", "五", "六", "日").forEach {
+                    Text(it, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            val first = yearMonth.atDay(1)
+            val offset = first.dayOfWeek.value - 1
+            val daysInMonth = yearMonth.lengthOfMonth()
+            var day = 1
+            var row = 0
+            while (day <= daysInMonth) {
+                Row(Modifier.fillMaxWidth()) {
+                    for (col in 0 until 7) {
+                        val idx = row * 7 + col
+                        if (idx < offset || day > daysInMonth) {
+                            Box(Modifier.weight(1f).height(52.dp))
+                        } else {
+                            val d = yearMonth.atDay(day)
+                            DayCell(d, dayItems[d]?.size ?: 0, selected == d) { selected = d }
+                            day++
+                        }
+                    }
+                }
+                row++
+            }
+            Spacer(Modifier.height(12.dp))
+            val sel = selected
+            if (sel != null) {
+                Text("${sel.monthValue} 月 ${sel.dayOfMonth} 日", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Spacer(Modifier.height(4.dp))
+                val list = dayItems[sel]
+                if (list.isNullOrEmpty()) {
+                    Text("当天没有记录", fontSize = 13.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(list, key = { it.id }) { it -> ItemCard(it, onClick = { onOpen(it) }) }
+                    }
+                }
+            } else {
+                Text("点某一天查看当天记录", fontSize = 13.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayCell(day: LocalDate, count: Int, selected: Boolean, onClick: () -> Unit) {
+    val today = LocalDate.now()
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .height(52.dp)
+            .clickable(onClick = onClick)
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else Color.Transparent,
+                RoundedCornerShape(8.dp)
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            "${day.dayOfMonth}",
+            fontSize = 13.sp,
+            fontWeight = if (selected || day == today) FontWeight.Bold else FontWeight.Normal,
+            color = if (day == today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
+        )
+        if (count > 0) {
+            Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+        } else {
+            Spacer(Modifier.height(6.dp))
+        }
+    }
+}
+
+private fun Item.localDate(): LocalDate {
+    return try {
+        LocalDate.parse(date.trim())
+    } catch (_: Exception) {
+        Instant.ofEpochMilli(updatedAt).atZone(ZoneId.systemDefault()).toLocalDate()
     }
 }
 

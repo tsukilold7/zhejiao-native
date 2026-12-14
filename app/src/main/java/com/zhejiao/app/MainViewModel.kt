@@ -54,6 +54,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString("themeMode", mode).apply()
     }
 
+    private val _skin = MutableStateFlow(prefs.getString("skin", "blue") ?: "blue")
+    val skin: StateFlow<String> = _skin.asStateFlow()
+    fun setSkin(id: String) {
+        _skin.value = id
+        prefs.edit().putString("skin", id).apply()
+    }
+
     fun saveConfig(account: String, password: String, path: String) {
         prefs.edit().putString("account", account)
             .putString("password", password)
