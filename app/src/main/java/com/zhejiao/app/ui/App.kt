@@ -85,6 +85,7 @@ fun typeColor(type: String): Color = when (type) {
 private sealed class Screen {
     object Home : Screen()
     object Stats : Screen()
+    object Settings : Screen()
     data class Edit(val item: Item?) : Screen()
     data class Detail(val item: Item) : Screen()
 }
@@ -98,9 +99,14 @@ fun App(vm: MainViewModel) {
             vm = vm,
             onAdd = { screen = Screen.Edit(null) },
             onOpen = { screen = Screen.Detail(it) },
-            onStats = { screen = Screen.Stats }
+            onStats = { screen = Screen.Stats },
+            onSettings = { screen = Screen.Settings }
         )
         is Screen.Stats -> StatsScreen(
+            vm = vm,
+            onBack = { screen = Screen.Home }
+        )
+        is Screen.Settings -> SettingsScreen(
             vm = vm,
             onBack = { screen = Screen.Home }
         )
@@ -121,11 +127,10 @@ fun App(vm: MainViewModel) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeScreen(vm: MainViewModel, onAdd: () -> Unit, onOpen: (Item) -> Unit, onStats: () -> Unit) {
+private fun HomeScreen(vm: MainViewModel, onAdd: () -> Unit, onOpen: (Item) -> Unit, onStats: () -> Unit, onSettings: () -> Unit) {
     val items by vm.items.collectAsState()
     var filter by remember { mutableStateOf("all") }
     var query by remember { mutableStateOf("") }
-    var showSync by remember { mutableStateOf(false) }
 
     val filtered = if (filter == "all") items else items.filter { it.type == filter }
     val searched = if (query.isBlank()) filtered else filtered.filter {
@@ -139,9 +144,7 @@ private fun HomeScreen(vm: MainViewModel, onAdd: () -> Unit, onOpen: (Item) -> U
                 title = { Text("折角", fontWeight = FontWeight.Bold) },
                 actions = {
                     TextButton(onClick = onStats) { Text("统计", fontWeight = FontWeight.Medium) }
-                    TextButton(onClick = { showSync = true }) {
-                        Text("☁ 同步", fontWeight = FontWeight.Medium)
-                    }
+                    TextButton(onClick = onSettings) { Text("设置", fontWeight = FontWeight.Medium) }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
@@ -189,9 +192,6 @@ private fun HomeScreen(vm: MainViewModel, onAdd: () -> Unit, onOpen: (Item) -> U
         }
     }
 
-    if (showSync) {
-        SyncDialog(vm, onDismiss = { showSync = false })
-    }
 }
 
 @Composable
@@ -429,7 +429,6 @@ private fun SyncDialog(vm: MainViewModel, onDismiss: () -> Unit) {
 private fun StatsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val items by vm.items.collectAsState()
     val total = items.size
-    val themeMode by vm.themeMode.collectAsState()
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -441,40 +440,56 @@ private fun StatsScreen(vm: MainViewModel, onBack: () -> Unit) {
             )
         }
     ) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad)) {
-            if (items.isEmpty()) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text("还没有数据", color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
+        if (items.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) {
+                Text("还没有数据", color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
+            }
+        } else {
+            LazyColumn(
+                Modifier.fillMaxSize().padding(pad).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        StatCard("总记录", "$total", Modifier.weight(1f))
+                        StatCard("平均评分", avgRating(items), Modifier.weight(1f))
+                        StatCard("已完成", "${items.count { it.status == 2 }}", Modifier.weight(1f))
+                    }
                 }
-            } else {
-                LazyColumn(
-                    Modifier.weight(1f).fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    item {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            StatCard("总记录", "$total", Modifier.weight(1f))
-                            StatCard("平均评分", avgRating(items), Modifier.weight(1f))
-                            StatCard("已完成", "${items.count { it.status == 2 }}", Modifier.weight(1f))
-                        }
-                    }
-                    item { Text("类型分布", fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
-                    TYPES.forEach { (k, label) ->
-                        val n = items.count { it.type == k }
-                        if (n > 0) item { StatBar(label, typeColor(k), n, total) }
-                    }
-                    item { Text("状态分布", fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
-                    STATUS.forEachIndexed { i, label ->
-                        val n = items.count { it.status == i }
-                        if (n > 0) item { StatBar(label, statusColor(i), n, total) }
-                    }
+                item { Text("类型分布", fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+                TYPES.forEach { (k, label) ->
+                    val n = items.count { it.type == k }
+                    if (n > 0) item { StatBar(label, typeColor(k), n, total) }
+                }
+                item { Text("状态分布", fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+                STATUS.forEachIndexed { i, label ->
+                    val n = items.count { it.status == i }
+                    if (n > 0) item { StatBar(label, statusColor(i), n, total) }
                 }
             }
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(14.dp)
-            ) {
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
+    val themeMode by vm.themeMode.collectAsState()
+    var showSync by remember { mutableStateOf(false) }
+    var account by remember { mutableStateOf(vm.loadConfig()?.account ?: "") }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text("设置") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "返回") } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+            )
+        }
+    ) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("外观", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -484,7 +499,31 @@ private fun StatsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     }
                 }
             }
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("坚果云同步", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(
+                        if (account.isBlank()) "未配置" else "已配置：$account",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    )
+                    Button(onClick = { showSync = true }) { Text("同步设置") }
+                }
+            }
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("关于", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text("折角 · 原生版 v0.0.3", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                }
+            }
         }
+    }
+
+    if (showSync) {
+        SyncDialog(vm, onDismiss = {
+            showSync = false
+            account = vm.loadConfig()?.account ?: ""
+        })
     }
 }
 
