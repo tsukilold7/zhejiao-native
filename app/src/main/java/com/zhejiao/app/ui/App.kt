@@ -1,5 +1,8 @@
 package com.zhejiao.app.ui
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -34,6 +37,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -49,12 +53,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zhejiao.app.MainViewModel
 import com.zhejiao.app.data.Item
+import com.zhejiao.app.data.ItemJson
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -423,6 +429,11 @@ private fun SyncDialog(vm: MainViewModel, onDismiss: () -> Unit) {
 private fun StatsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val items by vm.items.collectAsState()
     val total = items.size
+    val context = LocalContext.current
+    var importMsg by remember { mutableStateOf("") }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importFrom(uri) { importMsg = it }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -434,31 +445,62 @@ private fun StatsScreen(vm: MainViewModel, onBack: () -> Unit) {
             )
         }
     ) { pad ->
-        if (items.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) {
-                Text("还没有数据", color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
-            }
-        } else {
-            LazyColumn(
-                Modifier.fillMaxSize().padding(pad).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        StatCard("总记录", "$total", Modifier.weight(1f))
-                        StatCard("平均评分", avgRating(items), Modifier.weight(1f))
-                        StatCard("已完成", "${items.count { it.status == 2 }}", Modifier.weight(1f))
+        Column(Modifier.fillMaxSize().padding(pad)) {
+            if (items.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text("还没有数据", color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
+                }
+            } else {
+                LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            StatCard("总记录", "$total", Modifier.weight(1f))
+                            StatCard("平均评分", avgRating(items), Modifier.weight(1f))
+                            StatCard("已完成", "${items.count { it.status == 2 }}", Modifier.weight(1f))
+                        }
+                    }
+                    item { Text("类型分布", fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+                    TYPES.forEach { (k, label) ->
+                        val n = items.count { it.type == k }
+                        if (n > 0) item { StatBar(label, typeColor(k), n, total) }
+                    }
+                    item { Text("状态分布", fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+                    STATUS.forEachIndexed { i, label ->
+                        val n = items.count { it.status == i }
+                        if (n > 0) item { StatBar(label, statusColor(i), n, total) }
                     }
                 }
-                item { Text("类型分布", fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
-                TYPES.forEach { (k, label) ->
-                    val n = items.count { it.type == k }
-                    if (n > 0) item { StatBar(label, typeColor(k), n, total) }
-                }
-                item { Text("状态分布", fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
-                STATUS.forEachIndexed { i, label ->
-                    val n = items.count { it.status == i }
-                    if (n > 0) item { StatBar(label, statusColor(i), n, total) }
+            }
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("数据备份", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text("把记录导出成 JSON 文件，换设备或重装后导入即可恢复。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = {
+                                val json = ItemJson.encode(items, System.currentTimeMillis())
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "折角备份")
+                                    putExtra(Intent.EXTRA_TEXT, json)
+                                }
+                                context.startActivity(Intent.createChooser(intent, "导出折角备份"))
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("导出 JSON") }
+                        OutlinedButton(
+                            onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("导入 JSON") }
+                    }
+                    if (importMsg.isNotBlank()) Text(importMsg, fontSize = 13.sp, color = C0)
                 }
             }
         }

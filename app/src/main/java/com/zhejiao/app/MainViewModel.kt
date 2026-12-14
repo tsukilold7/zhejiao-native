@@ -1,6 +1,7 @@
 package com.zhejiao.app
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.zhejiao.app.data.AppDatabase
@@ -43,6 +44,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun delete(item: Item) = viewModelScope.launch {
         dao.delete(item); pushSilent()
+    }
+
+    fun importFrom(uri: Uri, onResult: (String) -> Unit) = viewModelScope.launch {
+        try {
+            val json = getApplication<Application>().contentResolver.openInputStream(uri)?.use { ins ->
+                ins.readBytes().toString(Charsets.UTF_8)
+            } ?: throw Exception("无法读取文件")
+            val (remoteItems, _) = ItemJson.decode(json)
+            if (remoteItems.isEmpty()) throw Exception("文件里没有有效记录")
+            dao.clear(); dao.upsertAll(remoteItems)
+            pushSilent()
+            onResult("已导入 ${remoteItems.size} 条记录")
+        } catch (e: Exception) {
+            onResult(e.message ?: "导入失败")
+        }
     }
 
     fun saveConfig(account: String, password: String, path: String) {
